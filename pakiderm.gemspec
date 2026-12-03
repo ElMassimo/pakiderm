@@ -13,7 +13,6 @@ Gem::Specification.new do |s|
   s.files = Dir.glob("{lib}/**/*.rb") + %w(README.md CHANGELOG.md)
   s.require_path = "lib"
 
-  s.required_ruby_version = ">= 2.0"
-
-  s.add_development_dependency "rspec-given", "~> 3.0"
+  s.required_ruby_version = ">= 4.0.10"
+  s.add_dependency "prism", ">= 1.8", "< 3"
 end
