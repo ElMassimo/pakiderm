@@ -15,6 +15,48 @@ RSpec.describe Pakiderm do
     expect(Examples::Counter.new.empty?).to be(false)
   end
 
+  describe ".cache_prefix=" do
+    around do |example|
+      original = Pakiderm.cache_prefix
+      example.run
+    ensure
+      Pakiderm.cache_prefix = original
+    end
+
+    it "uses the prefix in effect when each method is defined" do
+      Pakiderm.cache_prefix = "music_"
+      album = Class.new do
+        extend Pakiderm
+        memoize
+        def label = Object.new
+      end
+      Pakiderm.cache_prefix = ""
+      album.class_eval do
+        memoize
+        def songs = Object.new
+        memoize
+        def songs? = true
+        memoize
+        def songs! = nil
+      end
+
+      record = album.new
+      expect(record.label).to equal(record.label)
+      expect(record.instance_variables.map(&:to_s)).to contain_exactly(start_with("@music_"))
+      songs = record.songs
+      expect(record.songs?).to be(true)
+      expect(record.songs!).to be_nil
+      expect(record.songs).to equal(songs)
+      expect(record.remove_instance_variable(:@songs)).to equal(songs)
+      expect(record.songs).not_to equal(songs)
+    end
+
+    it "rejects invalid prefixes without changing the default" do
+      expect { Pakiderm.cache_prefix = "not-valid" }.to raise_error(ArgumentError)
+      expect(Pakiderm.cache_prefix).to eq("pakiderm_")
+    end
+  end
+
   it "compiles the cached call to the same instructions as a handwritten reader" do
     skip "requires MRI bytecode" unless defined?(RubyVM::InstructionSequence)
     compiled = Examples::Counter.instance_method(:empty?)

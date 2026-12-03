@@ -6,6 +6,19 @@ require_relative "pakiderm/version"
 module Pakiderm
   Error = Class.new(StandardError)
 
+  @cache_prefix = "pakiderm_"
+
+  class << self
+    attr_reader :cache_prefix
+
+    def cache_prefix=(prefix)
+      unless prefix.is_a?(String) && /\A(?:[a-zA-Z_]\w*)?\z/.match?(prefix)
+        raise ArgumentError, "cache_prefix must be an identifier prefix or an empty string"
+      end
+      @cache_prefix = prefix.dup.freeze
+    end
+  end
+
   def memoize(*names)
     if names.empty?
       @_pakiderm_pending = true

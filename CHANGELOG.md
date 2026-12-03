@@ -1,3 +1,7 @@
+## Unreleased
+
+* Set `Pakiderm.cache_prefix` at boot to customize or omit the prefix for newly memoized methods.
+
 ## Pakiderm 3.0.0 (2026-12-03)
 
 * Support Ruby 3.3.5+. Put `memoize` directly above a method definition.
