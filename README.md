@@ -59,7 +59,7 @@ end
 
 It performs just like writing it by hand, run the benchmarks with `bundle exec ruby --yjit benchmark/readers.rb`.
 
-Unlike other techniques, this s well with alias and module prepend.
+Unlike other techniques, this works well with alias and module prepend.
 
 ## License
 
