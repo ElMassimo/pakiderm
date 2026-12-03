@@ -58,7 +58,12 @@ module Pakiderm
         raise Error, "unsupported method name: `#{name}`" unless match
 
         kind = { "?" => "question", "!" => "bang", "" => "reader" }.fetch(match[2])
-        ivar = "@pakiderm_#{owner.object_id}_#{kind}_#{match[1]}"
+        prefix = Pakiderm.cache_prefix
+        ivar = if prefix.empty?
+          kind == "reader" ? "@#{match[1]}" : "@#{match[1]}_#{kind}"
+        else
+          "@#{prefix}#{owner.object_id}_#{kind}_#{match[1]}"
+        end
         guard = "; return #{ivar} if defined?(#{ivar}); #{ivar} = "
         source = node.slice
         start = node.location.start_offset

@@ -37,6 +37,21 @@ You can also pass a list of methods after defining them on the same class or mod
 memoize :complex_calculation, :api_response, :db_query
 ```
 
+### Configuration ⚙️
+
+You can configure Pakiderm at boot, before loading your memoized methods:
+
+```ruby
+# config/initializers/pakiderm.rb
+Pakiderm.cache_prefix = ""
+```
+
+#### `cache_prefix`
+
+_Default:_ `"pakiderm_"`
+
+The prefix for memoized instance variables. Set it to `""` to use `@songs` for `songs` if your app reserves that name for memoization. With an empty prefix, methods that use the same instance variable share a cache: don’t memoize both an override and its `super` method.
+
 ## Background
 
 `memoize` uses Prism to recompile the method in place from:
