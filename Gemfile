@@ -1,5 +1,7 @@
 source "https://rubygems.org"
 
 gemspec
+gem "benchmark"
 gem "rake"
-gem "simplecov", "< 0.18", require: false
+gem "rspec", "~> 3.13"
+gem "simplecov", "~> 0.22.0", require: false

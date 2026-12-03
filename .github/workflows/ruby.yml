@@ -1,24 +1,46 @@
 name: build
 
-on: [push]
+on: [push, pull_request]
 
 jobs:
   build:
-    name: build
-    runs-on: ubuntu-latest
-    env:
-      RUBY_VERSION: 3
-
+    strategy:
+      matrix:
+        ruby: ['3.3.5', '4.0.10']
+    # ruby/setup-ruby has no Ruby 3.3.5 build for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ${{ env.RUBY_VERSION }}
+          ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
-      - name: RSpec
-        uses: paambaati/codeclimate-action@v2.7.5
-        env:
-          CC_TEST_REPORTER_ID: ${{secrets.CC_TEST_REPORTER_ID}}
+      - run: bundle exec rspec
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.ruby == '4.0.10'
         with:
-          coverageCommand: bundle exec rspec
-          debug: true
+          name: coverage
+          path: coverage/.resultset.json
+          include-hidden-files: true
+          if-no-files-found: error
+
+  coverage:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+          path: coverage
+      - name: Publish SimpleCov coverage to Qlty
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
+        with:
+          oidc: true
+          files: coverage/.resultset.json
+          format: simplecov
+          skip-errors: false
