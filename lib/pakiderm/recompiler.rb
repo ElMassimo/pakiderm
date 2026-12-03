@@ -4,7 +4,7 @@ require "prism"
 
 module Pakiderm
   module Recompiler
-    ParsedFile = Data.define(:version, :pragma, :definitions, :refinements)
+    ParsedFile = Struct.new(:version, :pragma, :definitions, :refinements)
 
     class << self
       def install(owner, name)
@@ -90,20 +90,25 @@ module Pakiderm
         raise Error, "cannot parse #{path}" unless result.success?
 
         pragma = result.magic_comments.find { |comment| comment.key == "frozen_string_literal" }
-        definitions = {}
-        refinements = index(result.value, [], definitions)
-        @last_parsed = ParsedFile.new(version, pragma && "# frozen_string_literal: #{pragma.value}", definitions, refinements)
+        settings = ["coding: #{result.encoding.name}"]
+        settings << "frozen_string_literal: #{pragma.value}" if pragma
+        file = ParsedFile.new(version, "# -*- #{settings.join("; ")} -*-", {}, false)
+        index(result.value, [], file)
+        @last_parsed = file
       end
 
-      def index(node, nesting, definitions)
+      def index(node, nesting, file, static_self: true)
         case node
         when Prism::DefNode
           if !node.receiver || node.receiver.is_a?(Prism::SelfNode)
             key = [node.name, node.location.start_line]
-            definitions[key] = definitions.key?(key) ? nil : [node, nesting]
+            file.definitions[key] = file.definitions.key?(key) ? nil : [node, nesting]
           end
-          return false
+          return
+        when Prism::BlockNode, Prism::LambdaNode
+          static_self = false
         when Prism::ClassNode, Prism::ModuleNode
+          static_self = true
           keyword = node.is_a?(Prism::ClassNode) ? "class" : "module"
           nesting = begin
             nesting + ["#{keyword} #{node.constant_path.full_name}"] if nesting
@@ -112,14 +117,12 @@ module Pakiderm
           end
         when Prism::SingletonClassNode
           nesting = nesting + ["class << self"] if nesting
-          nesting = nil unless node.expression.is_a?(Prism::SelfNode)
+          nesting = nil unless static_self && node.expression.is_a?(Prism::SelfNode)
         when Prism::CallNode
-          return true if node.name == :using && (!node.receiver || node.receiver.is_a?(Prism::SelfNode))
+          file.refinements = true if node.name == :using && (!node.receiver || node.receiver.is_a?(Prism::SelfNode))
         end
 
-        refinements = false
-        node.compact_child_nodes.each { |child| refinements = index(child, nesting, definitions) || refinements }
-        refinements
+        node.compact_child_nodes.each { |child| index(child, nesting, file, static_self:) }
       end
     end
   end

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "pakiderm/recompiler"
+require_relative "pakiderm/version"
 
 module Pakiderm
   Error = Class.new(StandardError)
@@ -17,19 +18,20 @@ module Pakiderm
   private
 
   def method_added(name)
-    if @_pakiderm_pending
-      @_pakiderm_pending = false
-      Recompiler.install(self, name)
-    end
+    install_pending_memo(self, name)
     super
   end
 
   def singleton_method_added(name)
-    if @_pakiderm_pending
-      @_pakiderm_pending = false
-      Recompiler.install(singleton_class, name)
-    end
+    install_pending_memo(singleton_class, name)
     super
+  end
+
+  def install_pending_memo(owner, name)
+    return unless @_pakiderm_pending
+
+    @_pakiderm_pending = false
+    Recompiler.install(owner, name)
   end
 
   # Ruby reports a definition inside `class << self` to the attached object's
@@ -42,11 +44,7 @@ module Pakiderm
     private
 
     def singleton_method_added(name)
-      eigenclass = singleton_class
-      if eigenclass.instance_variable_get(:@_pakiderm_pending)
-        eigenclass.instance_variable_set(:@_pakiderm_pending, false)
-        Recompiler.install(eigenclass, name)
-      end
+      singleton_class.send(:install_pending_memo, singleton_class, name)
       super
     end
   end

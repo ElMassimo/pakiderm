@@ -112,6 +112,62 @@ RSpec.describe Pakiderm do
     expect(klass.new.fine(2)).to eq(2)
   end
 
+  it "keeps a later alias chain outside the compiled cache" do
+    klass = Class.new do
+      extend Pakiderm
+      memoize
+      def payload = Object.new
+
+      alias uninstrumented_payload payload
+      def payload = [:instrumented, uninstrumented_payload]
+    end
+    object = klass.new
+    value = object.uninstrumented_payload
+    expect(object.payload).to eq([:instrumented, value])
+    expect(object.payload).not_to equal(object.payload)
+  end
+
+  it "can export a compiled module function by name and still accepts the inline DSL" do
+    mod = Module.new do
+      extend Pakiderm
+      memoize def payload = Object.new
+      module_function :payload
+    end
+    expect(mod.payload).to equal(mod.payload)
+  end
+
+  it "doesn't reopen the wrong singleton class when a block can change self" do
+    expect {
+      Class.new do
+        class << self
+          extend Pakiderm
+          memoize
+          def nesting = Module.nesting
+        end
+      end
+    }.to raise_error(Pakiderm::Error, /unsupported lexical nesting/)
+  end
+
+  it "parses changed source again on reload" do
+    Tempfile.create(["reloaded", ".rb"]) do |file|
+      source = <<~RUBY
+        class Examples::Reloaded
+          extend Pakiderm
+          memoize
+          def value = 1
+        end
+      RUBY
+      File.write(file.path, source)
+      load file.path
+      expect(Examples::Reloaded.new.value).to eq(1)
+      File.write(file.path, source.sub("value = 1", "value = 2"))
+      later = File.mtime(file.path) + 1
+      File.utime(later, later, file.path)
+      load file.path
+      expect(Examples::Reloaded.new.value).to eq(2)
+    end
+  end
+
   it "refuses to lose lexical refinements" do
     Tempfile.create(["refined", ".rb"]) do |file|
       file.write(<<~RUBY)
