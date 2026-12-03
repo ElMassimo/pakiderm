@@ -39,11 +39,16 @@ memoize :complex_calculation, :api_response, :db_query
 
 ## Background
 
-Pakiderm 2 used `Module#prepend` to put a wrapper in front of each memoized method. Even a cache hit went through that wrapper and called `instance_variable_defined?` and `instance_variable_get`.
+`memoize` uses Prism to recompile the method in place from:
 
-### Compiling the cache into the method
+```ruby
+  memoize
+  def elapsed_time
+    Time.now - @started_at
+  end
+```
 
-In Pakiderm 3, `memoize` marks the next definition. When Ruby calls `method_added`, Pakiderm uses Prism to find the original `def` and recompiles it in place. For the stopwatch above, the result is equivalent to writing this by hand (the actual instance variable name is private to Pakiderm):
+to
 
 ```ruby
 def elapsed_time
@@ -52,21 +57,10 @@ def elapsed_time
 end
 ```
 
-The parsing cost is paid when the class loads, not when you call the method. A cache hit reads the instance variable directly, with no wrapper call. You can compare compiled and handwritten readers with `bundle exec ruby --yjit benchmark/readers.rb`.
+It performs just like writing it by hand, run the benchmarks with `bundle exec ruby --yjit benchmark/readers.rb`.
 
-The method keeps its visibility and its place in Ruby's lookup order. A module prepended before the definition can still call `super`. A subclass can memoize an override that calls `super`, too: the parent and child store their results separately. No hidden alias is needed. An alias made after memoizing uses the cache; an earlier alias still calls the original method.
+Unlike other techniques, this s well with alias and module prepend.
 
-### Caveat
+## License
 
-An override is a new method: annotate it again if you want it memoized. The old `memoize def` and backslash forms still work, but neither is required. For class methods, put `memoize` above `def self.name`, or `extend Pakiderm` inside `class << self`.
-
-- Choose a parameterless `def` in a Ruby source file. Pakiderm rejects explicit `return`, operator names, aliases, and generated readers such as `attr_reader`. Don't memoize a result that depends on a caller's block.
-- Pakiderm preserves source lines, lexical constants, and frozen-string settings. Files that activate refinements with `using`, dynamic class or module paths around the reader, and `class << self` inside a block with unknown `self` aren't supported.
-- Custom method-added hooks must call `super` and can see both definitions. To export a module function, use `module_function :name` **after** memoizing; bare `module_function` mode leaves the module-level copy uncached.
-- As with handwritten memoization, an exception is not cached, a cache miss cannot write to a frozen receiver, and concurrent first calls are not synchronized.
-
-## Releasing
-
-Update `lib/pakiderm/version.rb`, `Gemfile.lock`, and `CHANGELOG.md` for the release. Commit and push those changes, then wait for CI to pass on `main`.
-
-From a clean, up-to-date `main` with RubyGems push access, run `bin/rake release`. It runs the specs, builds the gem, pushes the `v<version>` tag, and publishes the gem to RubyGems. The tag push triggers the GitHub Release workflow. To check the specs and package without publishing, run `bin/rake spec build` instead.
+The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
