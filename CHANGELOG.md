@@ -1,6 +1,6 @@
 ## Pakiderm 3.0.0 (unreleased)
 
-* Target Ruby 4.0.10+. Put `memoize` directly above a method definition.
+* Support Ruby 3.3.5+. Put `memoize` directly above a method definition.
 * Compile readers into direct ivar access at load time rather than prepending wrappers. Preserve visibility, source lines, and independent caches for memoized overrides.
 * Named declarations now require an existing, local, source-backed `def`. See the README for migration notes and unsupported forms.
 

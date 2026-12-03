@@ -1,7 +1,7 @@
 Pakiderm [![Gem Version](https://img.shields.io/gem/v/pakiderm)](https://rubygems.org/gems/pakiderm) [![Build Status](https://github.com/ElMassimo/pakiderm/actions/workflows/ruby.yml/badge.svg?branch=main)](https://github.com/ElMassimo/pakiderm/actions/workflows/ruby.yml) [![Test Coverage](https://qlty.sh/gh/ElMassimo/projects/pakiderm/coverage.svg)](https://qlty.sh/gh/ElMassimo/projects/pakiderm) [![Maintainability](https://qlty.sh/gh/ElMassimo/projects/pakiderm/maintainability.svg)](https://qlty.sh/gh/ElMassimo/projects/pakiderm) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 =====================
 
-Allows you to unobtrusively memoize methods without parameters. Pakiderm 3 requires Ruby 4.0.10 or newer.
+Allows you to unobtrusively memoize methods without parameters. Pakiderm 3 requires Ruby 3.3.5 or newer.
 
 ```ruby
 class Stopwatch
