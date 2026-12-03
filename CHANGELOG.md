@@ -1,4 +1,4 @@
-## Unreleased
+## Pakiderm 3.0.1 (2026-12-03)
 
 * Set `Pakiderm.cache_prefix` at boot to customize or omit the prefix for newly memoized methods.
 

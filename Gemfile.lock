@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    pakiderm (3.0.0)
+    pakiderm (3.0.1)
       prism (>= 1.8, < 3)
 
 GEM
