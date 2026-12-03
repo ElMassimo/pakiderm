@@ -1,50 +1,54 @@
-# Public: Mixin that adds memoization functionality to a plain ruby object.
-# Memoization is selectively applied to methods by using the `memoize` method.
-#
-# Examples
-#
-#   class PersonQuery
-#     extend Pakiderm
-#
-#     memoize \
-#     def recent_activity
-#       Activities.get("/api/#{person.id}")
-#     end
-#   end
-#
+# frozen_string_literal: true
+
+require_relative "pakiderm/recompiler"
+
 module Pakiderm
-  # Public: Adds memoization to methods without parameters using Module#prepend.
-  #
-  # names - Names of the methods to be memoized.
-  #
-  # Examples
-  #
-  #   memoize :ready?, :complex_formula, :long_running_method!
-  #
-  # Returns nothing.
+  Error = Class.new(StandardError)
+
   def memoize(*names)
-    prepend Module.new {
-      names.each do |name|
-        ivar = Pakiderm.memoized_ivar_for(name)
+    if names.empty?
+      @_pakiderm_pending = true
+    else
+      names.each { |name| Recompiler.install(self, name.to_sym) }
+    end
+    names.last
+  end
 
-        define_method(name) {
-          if instance_variable_defined?(ivar)
-            instance_variable_get(ivar)
-          else
-            instance_variable_set(ivar, super())
-          end
-        }
+  private
+
+  def method_added(name)
+    if @_pakiderm_pending
+      @_pakiderm_pending = false
+      Recompiler.install(self, name)
+    end
+    super
+  end
+
+  def singleton_method_added(name)
+    if @_pakiderm_pending
+      @_pakiderm_pending = false
+      Recompiler.install(singleton_class, name)
+    end
+    super
+  end
+
+  # Ruby reports a definition inside `class << self` to the attached object's
+  # singleton_method_added, not to the singleton class's method_added.
+  def self.extended(owner)
+    owner.include(SingletonDefinitions) if owner.singleton_class?
+  end
+
+  module SingletonDefinitions
+    private
+
+    def singleton_method_added(name)
+      eigenclass = singleton_class
+      if eigenclass.instance_variable_get(:@_pakiderm_pending)
+        eigenclass.instance_variable_set(:@_pakiderm_pending, false)
+        Recompiler.install(eigenclass, name)
       end
-    }
+      super
+    end
   end
-
-  # Internal: Creates a valid name for the instance variable used to store the
-  # memoized value for a method.
-  #
-  # name - Name of the method to memoize.
-  #
-  # Returns a String.
-  def self.memoized_ivar_for(name)
-    "@pakiderm_#{ name.to_s.gsub('?', '_question_mark').sub('!', '_bang') }"
-  end
+  private_constant :SingletonDefinitions
 end

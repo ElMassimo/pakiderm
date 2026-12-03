@@ -1,37 +1,132 @@
+# frozen_string_literal: true
+
 require "spec_helper"
+require "tempfile"
 
-describe Pakiderm do
-  Given(:counter_class) { Class.new(Counter) }
-  Given(:counter) { counter_class.new }
+RSpec.describe Pakiderm do
+  let(:counter) { Examples::Counter.new }
 
-  context "memoize" do
-    def memoize(*args)
-      counter_class.memoize(*args)
+  it "stores false and nil, separately per receiver and method" do
+    2.times do
+      expect(counter.empty?).to be(false)
+      expect(counter.empty!).to be_nil
+    end
+    expect(counter.calls).to eq(predicate: 1, bang: 1)
+    expect(Examples::Counter.new.empty?).to be(false)
+  end
+
+  it "compiles the cached call to the same instructions as a handwritten reader" do
+    skip "requires MRI bytecode" unless defined?(RubyVM::InstructionSequence)
+    compiled = Examples::Counter.instance_method(:empty?)
+    counter.empty?
+    ivar = counter.instance_variables.grep(/pakiderm/).fetch(0)
+    reference = Class.new do
+      class_eval("def empty?; return #{ivar} if defined?(#{ivar}); #{ivar} = (calls[:predicate] += 1; false); end")
     end
 
-    Given {
-      memoize :increment
-      memoize :empty?, :empty!, :decrement
-    }
+    instructions = ->(method) { RubyVM::InstructionSequence.of(method).to_a.last.grep(Array) }
+    expect(instructions.call(compiled)).to eq(instructions.call(reference.instance_method(:empty?)))
+  end
 
-    context 'when calling a method without parameters' do
-      When (:result) { counter.increment }
-      Then { result == 1 }
-      And  { counter.increment == result }
-      And  { counter.increment == result }
-    end
+  it "keeps lexical constants, frozen literals, visibility and source lines" do
+    expect(counter.value).to eq("counter")
+    expect(counter.private_methods).to include(:literal)
+    expect(counter.send(:literal)).to be_frozen
+    expect(counter.protected_methods).to include(:guarded)
+    expect(counter.rescued).to equal(counter.rescued)
 
-    context 'when method ends with a ? or a !' do
-      Given {
-        counter.empty!
-        counter.increment
-        counter.empty?
-        counter.sum = 5
+    path, line = counter.method(:broken).source_location
+    2.times do
+      expect { counter.broken }.to raise_error("line #{line + 2}") { |error|
+        expect(error.backtrace_locations.first).to have_attributes(path: path, lineno: line + 2, base_label: "broken")
       }
-      Then { counter.increment == 1 }
-      And  { counter.empty! == 0 }
-      And  { counter.empty?.nil? }
-      And  { counter.sum == 5 }
+    end
+    expect(counter.calls[:broken]).to eq(2)
+    expect { Examples::Counter.new.freeze.value }.to raise_error(FrozenError)
+  end
+
+  it "annotates singleton methods in either class-body spelling" do
+    klass = Examples::Counter
+    expect(klass.label).to eq(["counter"]).and equal(klass.label)
+    path, line = klass.method(:location).source_location
+    expect(klass.location).to eq([path, line + 1]).and equal(klass.location)
+  end
+
+  it "memoizes local named methods without changing alias dispatch" do
+    expect(counter.plain).to equal(counter.plain)
+    expect(counter.after).to equal(counter.plain)
+    expect(counter.before).not_to equal(counter.before)
+    expect(counter.other).to equal(counter.plain)
+  end
+
+  it "keeps separate parent and child results, even behind an earlier prepend" do
+    child = Examples::Child.new
+    expect(Examples::Counter.instance_method(:value).bind_call(child)).to eq("counter")
+    2.times { expect(child.value).to eq("around(child(counter))") }
+    expect(child.calls).to eq(value: 1, child: 1)
+  end
+
+  it "consumes the annotation on the defining class only and cooperates with hooks" do
+    parent = Class.new do
+      extend Pakiderm
+      singleton_class.attr_accessor :seen
+      def self.method_added(name)
+        (self.seen ||= []) << name
+        super
+      end
+      memoize
+    end
+    child = Class.new(parent) { def value = Object.new }
+    parent.class_eval { def value = Object.new }
+    child_object = child.new
+    parent_object = parent.new
+    expect(child_object.value).not_to equal(child_object.value)
+    expect(parent_object.value).to equal(parent_object.value)
+    expect(parent.seen).to eq([:value, :value])
+    expect(child.seen).to eq([:value])
+  end
+
+  it "fails at definition time without replacing the method or annotating the next one" do
+    klass = Class.new do
+      extend Pakiderm
+      def identity(arg) = arg
+      alias copy identity
+      define_method(:dynamic) { 1 }
+      def early
+        return 1
+      end
+    end
+    expect { klass.memoize(:identity) }.to raise_error(Pakiderm::Error, /takes arguments/)
+    expect { klass.memoize(:early) }.to raise_error(Pakiderm::Error, /explicit return/)
+    expect { klass.memoize(:copy) }.to raise_error(Pakiderm::Error, /alias/)
+    expect { klass.memoize(:dynamic) }.to raise_error(Pakiderm::Error, /cannot locate/)
+    expect { klass.memoize(:to_s) }.to raise_error(Pakiderm::Error, /must be defined on/)
+    expect {
+      klass.class_eval do
+        memoize
+        def fails(arg) = arg
+      end
+    }.to raise_error(Pakiderm::Error, /takes arguments/)
+    klass.class_eval { def fine(arg) = arg }
+    expect(klass.new.fails(1)).to eq(1)
+    expect(klass.new.fine(2)).to eq(2)
+  end
+
+  it "refuses to lose lexical refinements" do
+    Tempfile.create(["refined", ".rb"]) do |file|
+      file.write(<<~RUBY)
+        module Examples::Refinement
+          refine(String) { def shout = upcase }
+        end
+        self.using Examples::Refinement
+        Class.new do
+          extend Pakiderm
+          memoize
+          def greeting = "hello".shout
+        end
+      RUBY
+      file.close
+      expect { load file.path }.to raise_error(Pakiderm::Error, /activates refinements/)
     end
   end
 end
